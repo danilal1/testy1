@@ -1,0 +1,331 @@
+# GitLab CI/CD Pipeline для Petstore API Tests
+
+variables:
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
+  GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
+  JAVA_VERSION: "17"
+  ALLURE_VERSION: "2.24.0"
+
+# Определение stages
+stages:
+  - build
+  - test
+  - report
+  - deploy
+
+# Кэширование для ускорения сборки
+cache:
+  key: ${CI_COMMIT_REF_SLUG}
+  paths:
+    - .gradle/wrapper
+    - .gradle/caches
+    - build/
+
+# Шаблон для Java окружения
+.java_template:
+  image: gradle:8-jdk${JAVA_VERSION}
+  before_script:
+    - export GRADLE_USER_HOME=`pwd`/.gradle
+    - chmod +x ./gradlew
+
+# Шаблон для тестов
+.test_template:
+  extends: .java_template
+  artifacts:
+    when: always
+    paths:
+      - build/reports/tests/
+      - build/test-results/
+      - build/allure-results/
+    reports:
+      junit: build/test-results/**/TEST-*.xml
+    expire_in: 30 days
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
+
+# ============================================
+# BUILD STAGE
+# ============================================
+
+build:jdk17:
+  extends: .java_template
+  stage: build
+  variables:
+    JAVA_VERSION: "17"
+  script:
+    - ./gradlew clean build -x test --build-cache --parallel
+  artifacts:
+    paths:
+      - build/libs/
+      - build/classes/
+    expire_in: 1 day
+
+build:jdk21:
+  extends: .java_template
+  stage: build
+  variables:
+    JAVA_VERSION: "21"
+  script:
+    - ./gradlew clean build -x test --build-cache --parallel
+  artifacts:
+    paths:
+      - build/libs/
+      - build/classes/
+    expire_in: 1 day
+
+# ============================================
+# TEST STAGE
+# ============================================
+
+smoke-tests:jdk17:
+  extends: .test_template
+  stage: test
+  variables:
+    JAVA_VERSION: "17"
+  needs:
+    - build:jdk17
+  script:
+    - ./gradlew smokeTest --continue --build-cache
+  allow_failure: false
+
+smoke-tests:jdk21:
+  extends: .test_template
+  stage: test
+  variables:
+    JAVA_VERSION: "21"
+  needs:
+    - build:jdk21
+  script:
+    - ./gradlew smokeTest --continue --build-cache
+  allow_failure: false
+
+regression-tests:jdk17:
+  extends: .test_template
+  stage: test
+  variables:
+    JAVA_VERSION: "17"
+  needs:
+    - smoke-tests:jdk17
+  script:
+    - ./gradlew regressionTest --continue --build-cache
+  allow_failure: true
+  when: on_success
+
+regression-tests:jdk21:
+  extends: .test_template
+  stage: test
+  variables:
+    JAVA_VERSION: "21"
+  needs:
+    - smoke-tests:jdk21
+  script:
+    - ./gradlew regressionTest --continue --build-cache
+  allow_failure: true
+  when: on_success
+
+critical-tests:jdk17:
+  extends: .test_template
+  stage: test
+  variables:
+    JAVA_VERSION: "17"
+  needs:
+    - build:jdk17
+  script:
+    - ./gradlew criticalTest --continue --build-cache
+  allow_failure: false
+  parallel:
+    matrix:
+      - TEST_SUITE: ["pet", "store", "user"]
+  script:
+    - ./gradlew criticalTest -Dtest.suite=${TEST_SUITE} --continue
+
+critical-tests:jdk21:
+  extends: .test_template
+  stage: test
+  variables:
+    JAVA_VERSION: "21"
+  needs:
+    - build:jdk21
+  script:
+    - ./gradlew criticalTest --continue --build-cache
+  allow_failure: false
+
+# Полный набор тестов (запускается вручную или по расписанию)
+full-test-suite:
+  extends: .test_template
+  stage: test
+  variables:
+    JAVA_VERSION: "17"
+  needs:
+    - build:jdk17
+  script:
+    - ./gradlew test --continue --build-cache
+  when: manual
+  allow_failure: true
+  only:
+    - schedules
+    - web
+
+# ============================================
+# REPORT STAGE
+# ============================================
+
+generate-allure-report:
+  image: openjdk:17-slim
+  stage: report
+  needs:
+    - smoke-tests:jdk17
+    - smoke-tests:jdk21
+    - regression-tests:jdk17
+    - regression-tests:jdk21
+    - critical-tests:jdk17
+    - critical-tests:jdk21
+  before_script:
+    - apt-get update && apt-get install -y wget unzip
+    - wget -q https://github.com/allure-framework/allure2/releases/download/${ALLURE_VERSION}/allure-${ALLURE_VERSION}.zip
+    - unzip -q allure-${ALLURE_VERSION}.zip
+    - export PATH=$PATH:$PWD/allure-${ALLURE_VERSION}/bin
+  script:
+    - mkdir -p allure-results
+    - find . -path "*/build/allure-results/*" -type f -exec cp {} allure-results/ \;
+    - allure generate allure-results --clean -o allure-report
+    - echo "Allure report generated successfully"
+  artifacts:
+    paths:
+      - allure-report/
+    expire_in: 30 days
+  when: always
+
+# Генерация HTML отчета о покрытии
+coverage-report:
+  extends: .java_template
+  stage: report
+  variables:
+    JAVA_VERSION: "17"
+  needs:
+    - full-test-suite
+  script:
+    - ./gradlew jacocoTestReport
+  artifacts:
+    paths:
+      - build/reports/jacoco/
+    expire_in: 30 days
+  coverage: '/Total.*?([0-9]{1,3})%/'
+  when: on_success
+  only:
+    - schedules
+    - web
+
+# ============================================
+# DEPLOY STAGE
+# ============================================
+
+# Публикация Allure отчета на GitLab Pages
+pages:
+  stage: deploy
+  needs:
+    - generate-allure-report
+  script:
+    - mkdir -p public
+    - cp -r allure-report/* public/
+    - echo "Allure report deployed to GitLab Pages"
+  artifacts:
+    paths:
+      - public
+    expire_in: 30 days
+  only:
+    - main
+    - master
+  when: on_success
+
+# Отправка уведомлений
+notify-success:
+  stage: deploy
+  image: alpine:latest
+  needs:
+    - generate-allure-report
+  before_script:
+    - apk add --no-cache curl
+  script:
+    - |
+      echo "✅ Pipeline успешно завершен!"
+      echo "Проект: $CI_PROJECT_NAME"
+      echo "Ветка: $CI_COMMIT_REF_NAME"
+      echo "Коммит: $CI_COMMIT_SHORT_SHA"
+      echo "Автор: $CI_COMMIT_AUTHOR"
+      echo "Отчет: $CI_PAGES_URL"
+      # Здесь можно добавить отправку в Slack, Teams, Email и т.д.
+      # curl -X POST -H 'Content-type: application/json' \
+      #   --data '{"text":"✅ Tests passed!"}' \
+      #   $SLACK_WEBHOOK_URL
+  only:
+    - main
+    - master
+  when: on_success
+
+notify-failure:
+  stage: deploy
+  image: alpine:latest
+  before_script:
+    - apk add --no-cache curl
+  script:
+    - |
+      echo "❌ Pipeline завершен с ошибками!"
+      echo "Проект: $CI_PROJECT_NAME"
+      echo "Ветка: $CI_COMMIT_REF_NAME"
+      echo "Коммит: $CI_COMMIT_SHORT_SHA"
+      echo "Автор: $CI_COMMIT_AUTHOR"
+      # Здесь можно добавить отправку в Slack, Teams, Email и т.д.
+      # curl -X POST -H 'Content-type: application/json' \
+      #   --data '{"text":"❌ Tests failed!"}' \
+      #   $SLACK_WEBHOOK_URL
+  when: on_failure
+
+# ============================================
+# SCHEDULED JOBS
+# ============================================
+
+# Ночной запуск полного набора тестов
+nightly-tests:
+  extends: .test_template
+  stage: test
+  variables:
+    JAVA_VERSION: "17"
+  needs:
+    - build:jdk17
+  script:
+    - ./gradlew test --continue --build-cache
+  only:
+    - schedules
+  allow_failure: true
+
+# ============================================
+# MANUAL JOBS
+# ============================================
+
+# Очистка кэша (запускается вручную)
+clear-cache:
+  stage: build
+  script:
+    - rm -rf .gradle/
+    - rm -rf build/
+    - echo "Cache cleared successfully"
+  when: manual
+  allow_failure: true
+
+# Запуск специфических тестов (запускается вручную)
+run-specific-tests:
+  extends: .test_template
+  stage: test
+  variables:
+    JAVA_VERSION: "17"
+    TEST_PATTERN: "*Test"
+  needs:
+    - build:jdk17
+  script:
+    - ./gradlew test --tests "${TEST_PATTERN}" --continue
+  when: manual
+  allow_failure: true

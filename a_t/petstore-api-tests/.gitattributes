@@ -1,0 +1,153 @@
+# Git attributes for Petstore API Tests
+# https://git-scm.com/docs/gitattributes
+
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Source code
+*.kt text eol=lf
+*.kts text eol=lf
+*.java text eol=lf
+
+# Gradle files
+*.gradle text eol=lf
+*.gradle.kts text eol=lf
+gradlew text eol=lf
+gradle-wrapper.properties text eol=lf
+
+# Configuration files
+*.conf text eol=lf
+*.properties text eol=lf
+*.xml text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+
+# Documentation
+*.md text eol=lf
+*.txt text eol=lf
+*.adoc text eol=lf
+
+# Shell scripts
+*.sh text eol=lf
+*.bash text eol=lf
+
+# Batch scripts
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Docker files
+Dockerfile text eol=lf
+docker-compose*.yml text eol=lf
+.dockerignore text eol=lf
+
+# Git files
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# CI/CD files
+.gitlab-ci.yml text eol=lf
+.travis.yml text eol=lf
+Jenkinsfile text eol=lf
+
+# Makefile
+Makefile text eol=lf
+*.mk text eol=lf
+
+# Binary files
+*.jar binary
+*.class binary
+*.so binary
+*.dll binary
+*.dylib binary
+*.exe binary
+
+# Images
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg text
+
+# Archives
+*.zip binary
+*.tar binary
+*.gz binary
+*.tgz binary
+*.7z binary
+*.rar binary
+
+# Documents
+*.pdf binary
+*.doc binary
+*.docx binary
+*.xls binary
+*.xlsx binary
+*.ppt binary
+*.pptx binary
+
+# Fonts
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.eot binary
+
+# Video
+*.mp4 binary
+*.mov binary
+*.avi binary
+*.webm binary
+
+# Audio
+*.mp3 binary
+*.wav binary
+*.ogg binary
+
+# Linguist overrides for GitHub language statistics
+# Exclude generated files and dependencies from statistics
+*.gradle linguist-vendored
+*.gradle.kts linguist-vendored
+gradle/ linguist-vendored
+gradlew linguist-vendored
+gradlew.bat linguist-vendored
+build/ linguist-generated
+.gradle/ linguist-generated
+out/ linguist-generated
+
+# Mark test files
+**/test/** linguist-detectable=false
+**/*Test.kt linguist-detectable=false
+**/*Tests.kt linguist-detectable=false
+
+# Mark documentation
+*.md linguist-documentation
+docs/** linguist-documentation
+
+# Diff settings for specific file types
+*.kt diff=kotlin
+*.kts diff=kotlin
+*.java diff=java
+*.json diff=json
+*.xml diff=xml
+
+# Merge strategies
+*.gradle merge=union
+*.gradle.kts merge=union
+*.properties merge=union
+
+# Export-ignore (files not included in archives)
+.gitattributes export-ignore
+.gitignore export-ignore
+.editorconfig export-ignore
+.github/ export-ignore
+.idea/ export-ignore
+*.iml export-ignore
+.gradle/ export-ignore
+build/ export-ignore
+out/ export-ignore
+*.log export-ignore
+*.tmp export-ignore

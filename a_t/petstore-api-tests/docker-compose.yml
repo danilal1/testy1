@@ -1,0 +1,93 @@
+version: '3.8'
+
+services:
+  # Сервис для запуска тестов
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test-runner
+    image: petstore-api-tests:latest
+    container_name: petstore-tests
+    environment:
+      # Конфигурация API
+      - BASE_URL=${BASE_URL:-https://petstore.swagger.io/v2}
+      - API_KEY=${API_KEY:-special-key}
+      - TIMEOUT=${TIMEOUT:-30}
+      - RETRY_ATTEMPTS=${RETRY_ATTEMPTS:-3}
+      
+      # Gradle настройки
+      - GRADLE_OPTS=-Dorg.gradle.daemon=false -Dorg.gradle.caching=true
+      - JAVA_OPTS=-Xmx2g -XX:MaxMetaspaceSize=512m
+      
+      # Опции тестирования
+      - PARALLEL=${PARALLEL:-false}
+      - MAX_WORKERS=${MAX_WORKERS:-4}
+      - GENERATE_REPORT=${GENERATE_REPORT:-true}
+    
+    volumes:
+      # Монтируем директории для отчетов
+      - ./allure-results:/app/allure-results
+      - ./allure-report:/app/allure-report
+      - ./build/reports:/app/build/reports
+      
+      # Монтируем конфигурацию (опционально)
+      - ./src/test/resources:/app/src/test/resources:ro
+    
+    networks:
+      - test-network
+    
+    # Команда по умолчанию
+    command: test
+    
+    # Ограничения ресурсов
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '1'
+          memory: 2G
+
+  # Сервис для просмотра Allure отчетов
+  allure:
+    image: frankescobar/allure-docker-service:latest
+    container_name: petstore-allure
+    environment:
+      - CHECK_RESULTS_EVERY_SECONDS=3
+      - KEEP_HISTORY=1
+    ports:
+      - "5050:5050"
+    volumes:
+      - ./allure-results:/app/allure-results
+      - ./allure-report:/app/default-reports
+    networks:
+      - test-network
+    profiles:
+      - allure
+
+  # Nginx сервер для статических отчетов
+  report-server:
+    image: nginx:alpine
+    container_name: petstore-report-server
+    ports:
+      - "8080:80"
+    volumes:
+      - ./allure-report:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      - test-network
+    depends_on:
+      - tests
+    profiles:
+      - report
+
+networks:
+  test-network:
+    driver: bridge
+
+volumes:
+  allure-results:
+  allure-report:
+  test-reports:

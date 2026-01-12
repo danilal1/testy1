@@ -1,0 +1,29 @@
+version: '3.8'
+
+services:
+  mock-server:
+    build: .
+    container_name: petstore-mock-server
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - NODE_ENV=development
+    volumes:
+      # Mount source code for hot reload in development
+      - ./server.js:/app/server.js
+      - ./routes:/app/routes
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    networks:
+      - petstore-network
+
+networks:
+  petstore-network:
+    driver: bridge

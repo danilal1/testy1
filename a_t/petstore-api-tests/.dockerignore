@@ -1,0 +1,53 @@
+# Git
+.git
+.gitignore
+.gitattributes
+
+# IDE
+.idea
+.vscode
+*.iml
+*.ipr
+*.iws
+
+# Build
+build/
+target/
+out/
+.gradle/
+gradle-app.setting
+
+# Test results
+allure-results/
+allure-report/
+test-output/
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Documentation
+*.md
+docs/
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+
+# Docker
+docker-compose.yml
+Dockerfile
+.dockerignore
+
+# Scripts (keep only entrypoint)
+scripts/
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+*~
